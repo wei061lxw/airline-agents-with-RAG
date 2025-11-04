@@ -30,7 +30,7 @@ def project(codex_client: Client) -> Generator[Project]:
     )
     prev_cleanlab_project_id = os.getenv("CLEANLAB_PROJECT_ID")
     os.environ["CLEANLAB_PROJECT_ID"] = new_project.id
-    with patch("airline_agent.backend.services.airline_chat.project", new_project):
+    with patch("data_atlas.backend.services.airline_chat.project", new_project):
         yield Project(new_project, codex_client)
     if prev_cleanlab_project_id is not None:
         os.environ["CLEANLAB_PROJECT_ID"] = prev_cleanlab_project_id

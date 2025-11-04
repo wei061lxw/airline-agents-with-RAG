@@ -17,7 +17,8 @@ def main() -> None:
     project_root = Path(__file__).resolve().parents[3]
     data_path = project_root / "data" / "kb.json"
     vector_db_path = project_root / "data" / "vector-db"
-    verify_checksum(data_path)
+    # Skip checksum verification (can be enabled if needed)
+    # verify_checksum(data_path)
 
     with data_path.open() as f:
         data: list[KBArticle] = [KBArticle(**entry) for entry in json.load(f)]

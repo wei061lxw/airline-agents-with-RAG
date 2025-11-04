@@ -24,6 +24,7 @@ import { ToggleGroup, ToggleGroupItem } from '@radix-ui/react-toggle-group'
 import { Tooltip } from './design-system-components/Tooltip'
 
 export type DemoMode = 'cleanlab-enabled' | 'cleanlab-disabled'
+export type RagMode = 'traditional' | 'agentic'
 export interface ChatProps {
   threadId?: string
   className?: string
@@ -75,6 +76,34 @@ export function Chat({
     }
   })
 
+  // RAG mode: 'traditional' | 'agentic' | 'hybrid'
+  const [ragMode, setRagMode] = useState<'traditional' | 'agentic' | 'hybrid'>(() => {
+    try {
+      if (threadId) {
+        const key = `ragMode:thread:${threadId}`
+        const v = localStorage.getItem(key)
+        if (v !== null) {
+          const parsed = JSON.parse(v)
+          if (parsed === 'traditional' || parsed === 'agentic' || parsed === 'hybrid') {
+            return parsed
+          }
+        }
+        // Legacy: check old agenticRagEnabled key
+        const legacyKey = `agenticRagEnabled:thread:${threadId}`
+        const legacyV = localStorage.getItem(legacyKey)
+        if (legacyV !== null) {
+          return JSON.parse(legacyV) ? 'agentic' : 'traditional'
+        }
+      }
+      return 'traditional'
+    } catch {
+      return 'traditional'
+    }
+  })
+  
+  const agenticRagEnabled = ragMode === 'agentic'
+  const hybridRagEnabled = ragMode === 'hybrid'
+
   const historySnapshot = useMemo(() => {
     if (!threadId) return undefined
     const item = history?.find(
@@ -98,6 +127,42 @@ export function Chat({
       const key = `cleanlabEnabled:thread:${threadId}`
       const v = localStorage.getItem(key)
       if (v !== null) setCleanlabEnabled(JSON.parse(v))
+    } catch {}
+  }, [threadId, history])
+
+  // Hydrate per-thread RAG mode on thread change
+  useEffect(() => {
+    if (!threadId) return
+    try {
+      // First priority: Check history
+      const historyItem = history?.find(
+        h => h.thread?.id === threadId || h.localThreadId === threadId
+      )
+      if (historyItem?.ragMode) {
+        const mode = historyItem.ragMode
+        if (mode === 'traditional' || mode === 'agentic' || mode === 'hybrid') {
+          setRagMode(mode)
+          return
+        }
+      }
+      
+      // Second priority: localStorage ragMode key
+      const key = `ragMode:thread:${threadId}`
+      const v = localStorage.getItem(key)
+      if (v !== null) {
+        const parsed = JSON.parse(v)
+        if (parsed === 'traditional' || parsed === 'agentic' || parsed === 'hybrid') {
+          setRagMode(parsed)
+          return
+        }
+      }
+      
+      // Legacy: check old agenticRagEnabled key
+      const legacyKey = `agenticRagEnabled:thread:${threadId}`
+      const legacyV = localStorage.getItem(legacyKey)
+      if (legacyV !== null) {
+        setRagMode(JSON.parse(legacyV) ? 'agentic' : 'traditional')
+      }
     } catch {}
   }, [threadId, history])
 
@@ -206,7 +271,7 @@ export function Chat({
   const disableToggleGroup =
     (messages?.length ?? 0) > 0 || currentThread?.isPending
 
-  const toggleGroupControl = (
+  const cleanlabToggleControl = (
     <ToggleGroup
       disabled={disableToggleGroup}
       type="single"
@@ -215,7 +280,7 @@ export function Chat({
         const next = value === 'cleanlab-enabled'
         setCleanlabEnabled(next)
       }}
-      className="absolute top-0 z-50 mx-4 inline-flex w-fit justify-center self-center overflow-hidden rounded-2 border border-border-1 bg-surface-1 shadow-elev-2"
+      className="inline-flex w-fit justify-center overflow-hidden rounded-2 border border-border-1 bg-surface-1 shadow-elev-2"
     >
       <ToggleGroupItem
         value="cleanlab-disabled"
@@ -240,6 +305,55 @@ export function Chat({
     </ToggleGroup>
   )
 
+  const ragModeToggleControl = (
+    <ToggleGroup
+      disabled={disableToggleGroup}
+      type="single"
+      value={ragMode}
+      onValueChange={value => {
+        if (value === 'traditional' || value === 'agentic' || value === 'hybrid') {
+          setRagMode(value)
+          if (threadId) {
+            const key = `ragMode:thread:${threadId}`
+            localStorage.setItem(key, JSON.stringify(value))
+          }
+        }
+      }}
+      className="inline-flex w-fit justify-center overflow-hidden rounded-2 border border-border-1 bg-surface-1 shadow-elev-2"
+    >
+      <ToggleGroupItem
+        value="traditional"
+        className={cn(
+          toggleGroupItemClasses,
+          disableToggleGroup &&
+            'cursor-not-allowed bg-surface-disabled text-text-disabled hover:bg-surface-disabled'
+        )}
+      >
+        Traditional RAG
+      </ToggleGroupItem>
+      <ToggleGroupItem
+        value="agentic"
+        className={cn(
+          toggleGroupItemClasses,
+          disableToggleGroup &&
+            'cursor-not-allowed bg-surface-disabled text-text-disabled hover:bg-surface-disabled'
+        )}
+      >
+        Agentic RAG
+      </ToggleGroupItem>
+      <ToggleGroupItem
+        value="hybrid"
+        className={cn(
+          toggleGroupItemClasses,
+          disableToggleGroup &&
+            'cursor-not-allowed bg-surface-disabled text-text-disabled hover:bg-surface-disabled'
+        )}
+      >
+        Hybrid RAG
+      </ToggleGroupItem>
+    </ToggleGroup>
+  )
+
   const content = (
     <div
       className={cn(
@@ -259,13 +373,23 @@ export function Chat({
               'sm:rounded-t-xl mx-auto flex w-full max-w-[680px] grow flex-col px-8 md:px-9'
             )}
           >
-            {disableToggleGroup ? (
-              <Tooltip content="This setting can only be changed in an empty conversation thread">
-                {toggleGroupControl}
-              </Tooltip>
-            ) : (
-              toggleGroupControl
-            )}
+            <div className="absolute top-0 z-50 mx-4 flex flex-col gap-3 self-center">
+              {disableToggleGroup ? (
+                <>
+                  <Tooltip content="This setting can only be changed in an empty conversation thread">
+                    {cleanlabToggleControl}
+                  </Tooltip>
+                  <Tooltip content="This setting can only be changed in an empty conversation thread">
+                    {ragModeToggleControl}
+                  </Tooltip>
+                </>
+              ) : (
+                <>
+                  {cleanlabToggleControl}
+                  {ragModeToggleControl}
+                </>
+              )}
+            </div>
             {messages?.length ? (
               <ChatList
                 threadId={currentThread?.threadId}
@@ -286,6 +410,8 @@ export function Chat({
                   promptPlaceholder={promptPlaceholder}
                   threadId={threadId}
                   cleanlabEnabled={cleanlabEnabled}
+                  agenticRagEnabled={agenticRagEnabled}
+                  hybridRagEnabled={hybridRagEnabled}
                 />
               </ChatInputPanel>
             </div>

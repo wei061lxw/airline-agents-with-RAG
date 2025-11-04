@@ -9,7 +9,7 @@ from airline_agent.backend.routers.airline_agent import router
 API_PREFIX = "/api"
 
 app = FastAPI(
-    title="Cleanlab Demo Application",
+    title="Airline Agent - Cleanlab Demo Application",
     openapi_url=f"{API_PREFIX}/openapi.json",
     docs_url=f"{API_PREFIX}/docs",
 )

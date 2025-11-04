@@ -46,8 +46,10 @@ from airline_agent.cleanlab_utils.validate_utils import (
     get_tools_in_openai_format,
     run_cleanlab_validation_logging_tools,
 )
-from airline_agent.constants import AGENT_INSTRUCTIONS, AGENT_MODEL
+from airline_agent.constants import AGENT_INSTRUCTIONS, AGENTIC_AGENT_INSTRUCTIONS, HYBRID_AGENT_INSTRUCTIONS, AGENT_MODEL
 from airline_agent.tools.knowledge_base import KnowledgeBase
+from airline_agent.tools.agentic_knowledge_base import AgenticKnowledgeBase
+from airline_agent.tools.hybrid_knowledge_base import HybridKnowledgeBase
 
 load_dotenv()
 
@@ -56,12 +58,42 @@ logger.setLevel(logging.INFO)
 
 
 def create_agent(kb: KnowledgeBase) -> Agent:
-    """Create the airline support agent."""
+    """Create the traditional RAG agent."""
     model = OpenAIChatModel(model_name=AGENT_MODEL, settings=ModelSettings(temperature=0.0))
     return Agent(
         model=model,
         instructions=AGENT_INSTRUCTIONS,
         tools=[kb.get_article, kb.search, kb.list_directory],
+    )
+
+
+def create_agentic_agent(kb: AgenticKnowledgeBase) -> Agent:
+    """Create the agentic RAG agent with advanced retrieval capabilities."""
+    model = OpenAIChatModel(model_name=AGENT_MODEL, settings=ModelSettings(temperature=0.0))
+    return Agent(
+        model=model,
+        instructions=AGENTIC_AGENT_INSTRUCTIONS,
+        tools=[
+            kb.get_article,
+            kb.advanced_search,
+            kb.list_directory,
+            kb.assess_retrieval_quality,
+            kb.generate_query_variations,
+        ],
+    )
+
+
+def create_hybrid_agent(kb: HybridKnowledgeBase) -> Agent:
+    """Create the Hybrid RAG agent with combined vector + lexical search."""
+    model = OpenAIChatModel(model_name=AGENT_MODEL, settings=ModelSettings(temperature=0.0))
+    return Agent(
+        model=model,
+        instructions=HYBRID_AGENT_INSTRUCTIONS,
+        tools=[
+            kb.get_article,
+            kb.hybrid_search,
+            kb.list_directory,
+        ],
     )
 
 
@@ -78,17 +110,31 @@ kb = KnowledgeBase(
     kb_path=str(pathlib.Path(__file__).parents[4] / "data/kb.json"),
     vector_index_path=str(pathlib.Path(__file__).parents[4] / "data/vector-db"),
 )
+agentic_kb = AgenticKnowledgeBase(
+    kb_path=str(pathlib.Path(__file__).parents[4] / "data/kb.json"),
+    vector_index_path=str(pathlib.Path(__file__).parents[4] / "data/vector-db"),
+)
+hybrid_kb = HybridKnowledgeBase(
+    kb_path=str(pathlib.Path(__file__).parents[4] / "data/kb.json"),
+    vector_index_path=str(pathlib.Path(__file__).parents[4] / "data/vector-db"),
+)
 project = get_cleanlab_project()
 agent = create_agent(kb)
+agentic_agent = create_agentic_agent(agentic_kb)
+hybrid_agent = create_hybrid_agent(hybrid_kb)
 
 thread_to_messages: dict[str, list[ModelMessage]] = {}
 cleanlab_enabled_by_thread: dict[str, bool] = {}
+agentic_rag_enabled_by_thread: dict[str, bool] = {}
+hybrid_rag_enabled_by_thread: dict[str, bool] = {}
 
 
 async def airline_chat_streaming(
     message: UserMessage,
     *,
     cleanlab_enabled: bool,
+    agentic_rag_enabled: bool,
+    hybrid_rag_enabled: bool,
     stream_intermediate_messages: bool,
 ) -> AsyncGenerator[RunEvent, None]:
     run_id = uuid.uuid4()
@@ -100,6 +146,30 @@ async def airline_chat_streaming(
         raise HTTPException(
             status_code=400,
             detail="Cleanlab enabled state cannot be changed after the thread has started",
+        )
+
+    # Handle RAG mode selection (only one can be active at a time)
+    if thread_id not in agentic_rag_enabled_by_thread:
+        agentic_rag_enabled_by_thread[thread_id] = agentic_rag_enabled
+    elif agentic_rag_enabled_by_thread[thread_id] != agentic_rag_enabled:
+        raise HTTPException(
+            status_code=400,
+            detail="RAG mode cannot be changed after the thread has started",
+        )
+
+    if thread_id not in hybrid_rag_enabled_by_thread:
+        hybrid_rag_enabled_by_thread[thread_id] = hybrid_rag_enabled
+    elif hybrid_rag_enabled_by_thread[thread_id] != hybrid_rag_enabled:
+        raise HTTPException(
+            status_code=400,
+            detail="RAG mode cannot be changed after the thread has started",
+        )
+
+    # Validate: only one RAG mode can be active
+    if agentic_rag_enabled and hybrid_rag_enabled:
+        raise HTTPException(
+            status_code=400,
+            detail="Only one RAG mode can be enabled at a time (agentic or hybrid)",
         )
 
     yield RunEventThreadRunInProgress(
@@ -124,9 +194,17 @@ async def airline_chat_streaming(
     else:
         user_prompt = original_user_query
 
+    # Select the appropriate agent based on RAG mode
+    if hybrid_rag_enabled:
+        selected_agent = hybrid_agent
+    elif agentic_rag_enabled:
+        selected_agent = agentic_agent
+    else:
+        selected_agent = agent
+
     original_message_history = thread_to_messages[thread_id].copy()
     try:
-        async with agent.iter(user_prompt=user_prompt, message_history=original_message_history) as run:
+        async with selected_agent.iter(user_prompt=user_prompt, message_history=original_message_history) as run:
             async for node in run:
                 if isinstance(node, CallToolsNode):
                     response = node.model_response
@@ -177,11 +255,12 @@ async def airline_chat_streaming(
                     query=original_user_query,
                     result=run.result,
                     message_history=original_message_history,
-                    tools=get_tools_in_openai_format(agent),
+                    tools=get_tools_in_openai_format(selected_agent),
                     thread_id=thread_id,
-                    additional_metadata={f"applied_guidance_{i}": guidance for i, guidance in enumerate(guidance)}
-                    if guidance
-                    else None,
+                    additional_metadata={
+                        **({f"applied_guidance_{i}": guidance for i, guidance in enumerate(guidance)} if guidance else {}),
+                        "agentic_rag_enabled": agentic_rag_enabled,
+                    },
                 )
                 yield RunEventThreadMessage(
                     id=run_id,

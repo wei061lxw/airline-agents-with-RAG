@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils/tailwindUtils'
 
 export async function generateMetadata(): Promise<Metadata> {
   const title = 'Support Agent'
-  const description = 'A trustworthy AI agent for your airline.'
+  const description = 'A trustworthy AI agent for Frontier Airlines customer support.'
 
   return {
     metadataBase: process.env.VERCEL_URL

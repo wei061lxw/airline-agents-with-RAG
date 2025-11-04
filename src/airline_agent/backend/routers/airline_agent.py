@@ -15,13 +15,23 @@ async def airline_agent_chat_route(
     cleanlab_enabled: bool = Query(  # noqa: FBT001
         default=True, description="Whether to enable cleanlab validation"
     ),
+    agentic_rag_enabled: bool = Query(  # noqa: FBT001
+        default=False, description="Whether to enable agentic RAG with advanced retrieval"
+    ),
+    hybrid_rag_enabled: bool = Query(  # noqa: FBT001
+        default=False, description="Whether to enable Hybrid RAG with combined vector+BM25 search and reranking"
+    ),
     stream_intermediate_messages: bool = Query(  # noqa: FBT001
         default=False,
         description="Whether to stream intermediate assistant messages before the final response",
     ),
 ) -> StreamingResponse:
     event_generator = airline_chat_streaming(
-        message, cleanlab_enabled=cleanlab_enabled, stream_intermediate_messages=stream_intermediate_messages
+        message,
+        cleanlab_enabled=cleanlab_enabled,
+        agentic_rag_enabled=agentic_rag_enabled,
+        hybrid_rag_enabled=hybrid_rag_enabled,
+        stream_intermediate_messages=stream_intermediate_messages,
     )
 
     async def sse_generator() -> AsyncGenerator[str, None]:

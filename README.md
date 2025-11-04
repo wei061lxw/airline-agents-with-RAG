@@ -1,4 +1,4 @@
-# Airline Support Agent
+# Airline Agent
 
 This repository contains an example of a production-grade AI Agent that is integrated with the [Cleanlab AI Platform](https://codex.cleanlab.ai/). Cleanlab is a trust/control layer for *any* AI Agent, helping you automatically **detect** incorrect responses from your AI and **remediate** them via human-in-the-loop workflows. This self-contained demo illustrates the platform's basic capabilities; Cleanlab's technology is also used in other LLM applications like [RAG](https://github.com/cleanlab/cleanlab-platform-demo) and [Data Extraction](https://help.cleanlab.ai/tlm/use-cases/tlm_data_extraction/).
 
@@ -27,7 +27,11 @@ This repository contains an example of a production-grade AI Agent that is integ
         ```console
         $ hatch run open-project
         ```
-5. Download [kb.json](https://cleanlab-public.s3.us-east-1.amazonaws.com/airline-agent/kb.json) and place it in the `data` directory. If you're working on developing the demo and need to re-scrape the knowledge base, follow the steps in [Updating the Knowledge Base](#updating-the-knowledge-base).
+5. Process your HTML files to create kb.json. Place your HTML files in `data_html/` directory and run:
+    ```console
+    $ python -m data_atlas.data_preparation.process_confluence_html
+    ```
+    This will create the `data/kb.json` file from your HTML files.
 6. Create the vector database:
     ```console
     $ hatch run create-vector-database
@@ -60,12 +64,12 @@ The demo AI app's UI (chat interface) will be available at <http://localhost:300
 
 ## Walkthrough
 
-This demo AI is a conversational Agent for Frontier Airlines customer support. The Agent is run using the [Pydantic AI framework](https://ai.pydantic.dev/) and OpenAI LLM. This Agent has access to tools that allow it to search airline policy documents, retrieve articles, browse directories, etc. The underlying data served from these tools is real data obtained from the [Frontier Airlines website](https://faq.flyfrontier.com/help).
+This demo AI is a conversational Agent for unit features data and vehicle specifications. The Agent is run using the [Pydantic AI framework](https://ai.pydantic.dev/) and OpenAI LLM. This Agent has access to tools that allow it to search documentation about unit features data, retrieve articles, browse directories, etc. The underlying data served from these tools comes from your Confluence documentation.
 
 This demo AI Agent is connected to a [Cleanlab Project](https://codex.cleanlab.ai/). You can similarly connect *any* other AI Agent to Cleanlab in order to get the same benefits shown in this walkthrough.
 
 ### 1. Observability and Logging
-Try a couple basic questions to get a feel for this AI Agent, as well as the [Cleanlab AI Platform](https://codex.cleanlab.ai/projects). Imagine you are a Frontier Airlines customer, and the Agent should be able to answer your questions by calling the right tools and properly searching its knowledge base.
+Try a couple basic questions to get a feel for this AI Agent, as well as the [Cleanlab AI Platform](https://codex.cleanlab.ai/projects). The Agent should be able to answer your questions by calling the right tools and properly searching its knowledge base.
 
 Here are some ideas for questions you can ask:
 

@@ -23,5 +23,6 @@ class SearchResult(BaseModel, frozen=True):
     snippet: str = Field(..., description="The snippet of the document that matches the search query")
     snippet_start: int = Field(..., description="The start character index of the snippet in the document")
     snippet_end: int = Field(..., description="The end character index of the snippet in the document")
-    more: bool = Field(..., description="Whether the document has more content beyond what is included in the snippet")
+    relevance_score: float = Field(..., description="Relevance score from hybrid search (0-1, higher is more relevant)")
     path: str = Field(..., description="Absolute path of the document")
+    more: bool = Field(default=True, description="Whether the document has more content (deprecated, use relevance_score)")

@@ -11,16 +11,20 @@ export function PromptForm({
   setInput,
   promptPlaceholder,
   threadId,
-  cleanlabEnabled = true
+  cleanlabEnabled = true,
+  agenticRagEnabled = false,
+  hybridRagEnabled = false
 }: {
   input: string
   setInput: (value: string) => void
   promptPlaceholder: string
   threadId?: string
   cleanlabEnabled?: boolean
+  agenticRagEnabled?: boolean
+  hybridRagEnabled?: boolean
 }) {
   const inputRef = React.useRef<HTMLTextAreaElement>(null)
-  const { sendMessage: sendMessage } = useStreamMessage(cleanlabEnabled)
+  const { sendMessage: sendMessage } = useStreamMessage(cleanlabEnabled, agenticRagEnabled, hybridRagEnabled)
   const isPending = useMessageIsPending()
   const submitDisabled = isPending || !input
 

@@ -17,7 +17,7 @@ import {
 import { MessageError } from './design-system-components/MessageError'
 import { ChatCodeBlock } from './design-system-components/ChatCodeBlock'
 import { Collapsible } from 'radix-ui'
-import { IconAirplane, IconChevronDown } from './icons'
+import { IconTruck, IconChevronDown } from './icons'
 
 export interface ChatListProps {
   threadId?: string
@@ -78,7 +78,7 @@ const ChatMessage = ({
               messageMetadata={message.metadata ?? null}
               showAccordion={false}
               disableScores={true}
-              icon={<IconAirplane size={16} />}
+              icon={<IconTruck size={16} />}
             />
           </div>
         )

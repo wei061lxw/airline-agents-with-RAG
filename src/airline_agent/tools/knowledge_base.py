@@ -6,6 +6,11 @@ from llama_index.embeddings.openai import OpenAIEmbedding  # type: ignore[import
 from pydantic_ai import ModelRetry
 
 from airline_agent.constants import RAG_EMBED_MODEL
+from airline_agent.tools.snippet_utils import (
+    check_keyword_relevance,
+    extract_contextual_snippet,
+    extract_keywords,
+)
 from airline_agent.types.knowledge_base import DirectoryEntry, KBArticle, SearchResult
 
 logger = logging.getLogger(__name__)
@@ -53,25 +58,73 @@ class KnowledgeBase:
             max_results: The maximum number of results to return. Must be between 1 and 10.
 
         Returns:
-            A list of search results.
+            A list of search results with contextual snippets containing the query keywords.
         """
         logger.info("searching knowledge base for query: %r (max results=%d)", query, max_results)
         if max_results < 1 or max_results > self._MAX_RESULTS_LIMIT:
             msg = f"max_results must be between 1 and {self._MAX_RESULTS_LIMIT}: {max_results}"
             raise ValueError(msg)
-        retriever = self._vector_index.as_retriever(similarity_top_k=max_results)
+        
+        # Extract keywords from query for snippet extraction
+        keywords = extract_keywords(query)
+        logger.debug("extracted keywords from query: %r", keywords)
+        
+        # Retrieve more results than requested to account for filtering
+        retrieval_count = min(max_results * 3, self._MAX_RESULTS_LIMIT * 2)
+        retriever = self._vector_index.as_retriever(similarity_top_k=retrieval_count)
         docs = retriever.retrieve(query)
-        return [
-            SearchResult(
-                title=doc.metadata["title"],
-                snippet=doc.text,
-                snippet_start=doc.node.start_char_idx,  # type: ignore[attr-defined]
-                snippet_end=doc.node.end_char_idx,  # type: ignore[attr-defined]
-                more=(doc.text != self._kb[doc.metadata["path"]].content),
-                path=doc.metadata["path"],
+        
+        results = []
+        skipped_count = 0
+        
+        for doc in docs:
+            # First check if the document text contains any keywords
+            is_relevant, match_count = check_keyword_relevance(doc.text, keywords)
+            
+            if not is_relevant:
+                # Skip results that don't contain any query keywords
+                skipped_count += 1
+                logger.debug(
+                    "Skipping irrelevant result (no keyword matches): %s",
+                    doc.metadata.get("title", "Unknown")
+                )
+                continue
+            
+            # Extract contextual snippet around keywords
+            contextual_snippet = extract_contextual_snippet(
+                doc.text,
+                keywords,
+                context_chars=200,
+                max_snippet_length=800
             )
-            for doc in docs
-        ]
+            
+            # Get similarity score from retriever (higher is more similar)
+            similarity_score = getattr(doc, 'score', 0.5)  # Default to 0.5 if not available
+            
+            results.append(
+                SearchResult(
+                    title=doc.metadata["title"],
+                    snippet=contextual_snippet,
+                    snippet_start=doc.node.start_char_idx,  # type: ignore[attr-defined]
+                    snippet_end=doc.node.end_char_idx,  # type: ignore[attr-defined]
+                    relevance_score=round(float(similarity_score), 3),  # Vector similarity score
+                    path=doc.metadata["path"],
+                    more=True,  # Deprecated field, kept for compatibility
+                )
+            )
+            
+            # Stop once we have enough relevant results
+            if len(results) >= max_results:
+                break
+        
+        if skipped_count > 0:
+            logger.info(
+                "Filtered out %d irrelevant results (no keyword matches) for query: %r",
+                skipped_count,
+                query
+            )
+        
+        return results
 
     def list_directory(self, directory: str) -> list[DirectoryEntry]:
         """

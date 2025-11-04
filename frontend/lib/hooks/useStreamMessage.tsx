@@ -205,7 +205,11 @@ const bufferSeedFromMessages = ({
   }
 }
 
-function useStreamMessage(cleanlabEnabled: boolean = true) {
+function useStreamMessage(
+  cleanlabEnabled: boolean = true,
+  agenticRagEnabled: boolean = false,
+  hybridRagEnabled: boolean = false
+) {
   const currentThread = useMessagesStore(state => state.currentThread)
   const setCurrentThread = useMessagesStore(state => state.setCurrentThread)
   const appendMessage = useMessagesStore(state => state.appendMessage)
@@ -222,6 +226,21 @@ function useStreamMessage(cleanlabEnabled: boolean = true) {
   // Always use latest cleanlabEnabled in callbacks
   const cleanlabRef = useRef(cleanlabEnabled)
   cleanlabRef.current = cleanlabEnabled
+
+  // Always use latest agenticRagEnabled in callbacks
+  const agenticRagRef = useRef(agenticRagEnabled)
+  agenticRagRef.current = agenticRagEnabled
+
+  // Always use latest hybridRagEnabled in callbacks
+  const hybridRagRef = useRef(hybridRagEnabled)
+  hybridRagRef.current = hybridRagEnabled
+  
+  // Compute current RAG mode for storage
+  const getRagMode = (): 'traditional' | 'agentic' | 'hybrid' => {
+    if (hybridRagRef.current) return 'hybrid'
+    if (agenticRagRef.current) return 'agentic'
+    return 'traditional'
+  }
 
   // Persist the latest buffered messages for a thread into history so that
   // switching to an inactive, in-progress thread shows up-to-date content.
@@ -340,7 +359,7 @@ function useStreamMessage(cleanlabEnabled: boolean = true) {
         }
 
         response = await fetch(
-          `${baseURL}/api/airline-agent/stream?thread_id=${threadId}&cleanlab_enabled=${cleanlabEnabled}`,
+          `${baseURL}/api/airline-agent/stream?thread_id=${threadId}&cleanlab_enabled=${cleanlabEnabled}&agentic_rag_enabled=${agenticRagRef.current}&hybrid_rag_enabled=${hybridRagRef.current}`,
           {
             method: 'POST',
             headers: {
@@ -473,6 +492,7 @@ function useStreamMessage(cleanlabEnabled: boolean = true) {
                               AGILITY_DEFAULT_ASSISTANT_SLUG,
                             thread: { id: threadId } as any,
                             cleanlabEnabled: cleanlabRef.current,
+                            ragMode: getRagMode(),
                             snapshot: lastAssistantMessage
                               ? {
                                   user: {
@@ -571,6 +591,7 @@ function useStreamMessage(cleanlabEnabled: boolean = true) {
         assistantId: appSettings.assistantId ?? AGILITY_DEFAULT_ASSISTANT_SLUG,
         thread: { id: localThreadId } as any,
         cleanlabEnabled: cleanlabRef.current,
+        ragMode: getRagMode(),
         snapshot: {
           user: { content: messageContent || '', metadata: {} },
           assistant: { content: '', metadata: {} }

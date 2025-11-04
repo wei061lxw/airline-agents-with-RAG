@@ -68,6 +68,7 @@ def fetch_page(url: str) -> KBArticle:
         input=str(body),
         capture_output=True,
         text=True,
+        encoding='utf-8',
         check=True,
     )
     body_content = proc.stdout

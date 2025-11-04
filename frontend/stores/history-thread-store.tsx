@@ -8,6 +8,7 @@ export type HistoryThread = {
   title: string
   assistantId: AssistantId
   cleanlabEnabled?: boolean
+  ragMode?: 'traditional' | 'agentic' | 'hybrid'
   snapshot?: {
     user: {
       content: string
